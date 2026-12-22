@@ -163,6 +163,59 @@ describe("Browser on the portable host", () => {
 			}),
 		))
 
+	it("brings back the tabs closed from the sidebar with ⌘Z, one close at a time", () =>
+		withBrowser((browser, memory) =>
+			Effect.gen(function* () {
+				const main = memory.commands.find((cmd) => cmd.op === "window")!
+				const keys = () => {
+					const sent = memory.commands.findLast(
+						(cmd) => cmd.op === "shortcuts" && cmd.id === main.id,
+					)
+					return sent?.op === "shortcuts" ? sent : undefined
+				}
+				const bound = () => keys()?.shortcuts.includes("⌘Z") === true
+				const press = () => memory.emit({ _tag: "Shortcut", id: main.id, key: "⌘Z" })
+				const urls = () => browser.state().tabs.map((tab) => tab.url)
+				const close = (id: TabId) =>
+					Effect.gen(function* () {
+						browser.run(ShellCommand.cases.CloseTab.make({ id }))
+						yield* until(() => browser.contentsOf(id) === undefined)
+					})
+				const a = yield* loadedTab(browser, "https://a.example/")
+				const b = yield* loadedTab(browser, "https://b.example/")
+				const c = yield* loadedTab(browser, "https://c.example/")
+				const before = urls()
+				expect(bound()).toBe(false)
+
+				yield* close(b.id)
+				yield* close(a.id)
+				yield* until(bound)
+				// The page's first: what was typed there is undone before a tab comes back.
+				expect(keys()).toMatchObject({ pageFirst: expect.arrayContaining(["⌘Z"]) })
+				press()
+				expect(urls()).toEqual(before.filter((url) => url !== "https://b.example/"))
+				press()
+				expect(urls()).toEqual(before)
+				yield* until(() => !bound())
+
+				// A press into a page gives ⌘Z back to it, and ⇧⌘T still has the tab.
+				yield* close(c.id)
+				yield* until(bound)
+				const shown = browser.contentsOf(browser.activeTabId()!)!
+				memory.emit({
+					_tag: "Pressed",
+					id: shown.id,
+					shift: false,
+					alt: false,
+					meta: false,
+					ctrl: false,
+				})
+				yield* until(() => !bound())
+				browser.runUserAction("ReopenClosedTab", "Ui")
+				expect(urls()).toEqual(before)
+			}),
+		))
+
 	it.each(["shortcut", "removal"])(
 		"closes a detached mod on %s and leaves the active tab alone",
 		(reason) =>

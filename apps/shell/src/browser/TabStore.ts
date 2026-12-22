@@ -48,6 +48,7 @@ import { ProfileRegistry } from "./ProfileRegistry.ts"
 import { makeSidebar } from "./sidebar.ts"
 import { makeSplitView } from "./split-view.ts"
 import { makeSwitcher } from "./switcher.ts"
+import { makeSidebarUndo } from "./sidebar-undo.ts"
 import { makeTabMovement, type PressedChoice } from "./tab-movement.ts"
 import { makeTabNavigation } from "./tab-navigation.ts"
 import { WindowChrome } from "./WindowChrome.ts"
@@ -157,6 +158,7 @@ export class TabStore extends Context.Service<TabStore>()("bark/browser/TabStore
 		let lastTabId = 0
 		let openedBehind: OpenedBehind | null = null
 		let renamingTab: TabId | null = null
+		const sidebarUndo = makeSidebarUndo()
 		let draggedFrom: Profile | null = null
 		let draggedTab: TabId | null = null
 		let pressedChoice: PressedChoice | null = null
@@ -678,14 +680,36 @@ export class TabStore extends Context.Service<TabStore>()("bark/browser/TabStore
 			return open.id
 		}
 
+		const reopen = (cur: Profile, closed: Profile["closed"][number]): TabId => {
+			const open = addTab(cur, closed.zone, closed)
+			open.history = closed.history
+			cur.dispatch({ _tag: "Reopen", id: open.id, closed })
+			return open.id
+		}
+
 		const reopenClosedTab = () => {
 			const cur = current()
 			const closed = cur.closed.at(-1)
-			if (closed === undefined) return
-			const open = addTab(cur, closed.zone, closed)
-			open.history = closed.history
-			cur.dispatch({ _tag: "Reopen", id: open.id })
-			select(open.id)
+			if (closed !== undefined) select(reopen(cur, closed))
+		}
+
+		/** ⌘Z: the tabs last closed from the sidebar come back, the one closed last on screen. */
+		const undoSidebarClose = () => {
+			const cur = current()
+			const [first] = sidebarUndo.take(cur).map((closed) => reopen(cur, closed))
+			if (first !== undefined) select(first)
+		}
+
+		/**
+		 * Whether ⌘Z is `undoSidebarClose`'s now. Not while a rename or an overlay has a field whose own undo
+		 * it is; opening the palette takes the keyboard from the sidebar for good.
+		 */
+		const sidebarUndoArmed = () => {
+			const over = overlays.current()
+			if (Overlay.guards.Palette(over)) sidebarUndo.leave()
+			if (over !== null && !leavesPageFocused(over)) return false
+			if (renamingTab !== null || pinnedFolders.renaming() !== null) return false
+			return sidebarUndo.armed(current())
 		}
 
 		const selectShown = (id: TabId) =>
@@ -810,22 +834,19 @@ export class TabStore extends Context.Service<TabStore>()("bark/browser/TabStore
 			const owner = open.profile
 			const place = open.shared ? { zone: "Today" as const, index: 0 } : placeInZone(owner.order, id)
 			const wasActive = owner.activeTabId === id
-			owner.dispatch({
-				_tag: "Close",
-				id,
-				keep: false,
-				closed:
-					reopenable && place !== undefined
-						? {
-								...place,
-								url: urlOf(open),
-								title: titleOf(open),
-								favicon: open.favicon,
-								history: historyOf(open),
-								pin: open.shared ? null : open.pin,
-							}
-						: undefined,
-			})
+			const closed =
+				reopenable && place !== undefined
+					? {
+							...place,
+							url: urlOf(open),
+							title: titleOf(open),
+							favicon: open.favicon,
+							history: historyOf(open),
+							pin: open.shared ? null : open.pin,
+						}
+					: undefined
+			owner.dispatch({ _tag: "Close", id, keep: false, closed })
+			if (closed !== undefined) sidebarUndo.closed(owner, id, closed)
 			tabs.delete(id)
 			sessionTabs.delete(id)
 			groups.forget(id)
@@ -1066,6 +1087,9 @@ export class TabStore extends Context.Service<TabStore>()("bark/browser/TabStore
 			openLink,
 			addSleepingTab,
 			reopenClosedTab,
+			sidebarUndo,
+			undoSidebarClose,
+			sidebarUndoArmed,
 			moveAcross,
 			move,
 			moveWithin,

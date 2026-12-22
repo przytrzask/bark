@@ -77,6 +77,8 @@ export interface TabMenusOptions {
 	readonly tabChanged: (owner: Profile) => void
 	readonly openTab: (owner: Profile, url: string, activate: boolean, zone: TabZone) => OpenTab
 	readonly closeAsking: (id: TabId, reopenable: boolean) => void
+	/** The tabs a menu is about to close, so ⌘Z brings them back. */
+	readonly closingFromSidebar: (ids: ReadonlyArray<TabId>) => void
 	readonly archive: (
 		owner: Profile,
 		ids: ReadonlyArray<TabId>,
@@ -126,6 +128,7 @@ export const makeTabMenus = ({
 	openTab,
 	closeAsking,
 	archive,
+	closingFromSidebar,
 	splitWithTab,
 	separateSplit,
 	swapPanes,
@@ -476,13 +479,22 @@ export const makeTabMenus = ({
 				...moveTo,
 				...(splitItems.length === 0 ? [] : [MenuItem.Separator(), ...splitItems]),
 				MenuItem.Separator(),
-				MenuItem.Action({ label: "Close Tab", run: () => closeAsking(id, true) }),
+				MenuItem.Action({
+					label: "Close Tab",
+					run: () => {
+						closingFromSidebar([id])
+						closeAsking(id, true)
+					},
+				}),
 				...(below.length === 0
 					? []
 					: [
 							MenuItem.Action({
 								label: "Archive Tabs Below",
-								run: () => archive(open.profile, below, "Archived", true),
+								run: () => {
+									closingFromSidebar(below)
+									archive(open.profile, below, "Archived", true)
+								},
 							}),
 						]),
 			],
@@ -576,7 +588,10 @@ export const makeTabMenus = ({
 				// As Arc's: every pick, Pinned ones too, without asking.
 				MenuItem.Action({
 					label: "Archive Tabs",
-					run: () => archive(owner, ids, "Archived", true),
+					run: () => {
+						closingFromSidebar(ids)
+						archive(owner, ids, "Archived", true)
+					},
 				}),
 			],
 			x,

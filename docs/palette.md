@@ -163,3 +163,9 @@ Arc: in its zone and at its place there, with Back and Forward as they were, res
 wakes (`navigationHistory.restore`). Each profile remembers its last 25 closed tabs across launches in
 `closed-tabs.json` (in memory only for the Private profile). Tabs agents close, tabs moved to another profile
 and Today tabs archived for being left unseen are left out; cleared ones are not.
+
+⌘Z takes back the last close made from the sidebar, as in Arc: a tab's ✕, middle click or Close Tab, a
+group closed, Clear, or Archive Tabs, with every tab of that one step coming back together. Each further ⌘Z
+takes back the step before. It is Bark's until a press into a page (or the palette opening), and the page
+still gets the key first, so typing there is undone before a tab comes back. Favorites and Pinned tabs that
+a close only puts to sleep are not steps.

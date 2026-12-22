@@ -100,6 +100,8 @@ const bindActions = Effect.fn("Browser.bindActions")(function* (
 		selectProfileAt,
 		focusPaneAt: (index) => splitView.focusPaneAt(index),
 		splitShown: () => splitView.shown() !== undefined,
+		undoCloseArmed: tabStore.sidebarUndoArmed,
+		undoClose: tabStore.undoSidebarClose,
 		openInLittleArc: () => {
 			const url = active()?.url()
 			if (!current().private && url && /^https?:/.test(url)) littleArcWindows.openLittleArc(url)
@@ -132,7 +134,7 @@ const bindActions = Effect.fn("Browser.bindActions")(function* (
 	stateProjection.registerHooks({
 		keyBindings: shortcuts.current,
 		recordingShortcut: shortcuts.recording,
-		bindSplitKeys: shortcuts.bindSplitKeys,
+		bindContextKeys: shortcuts.bindContextKeys,
 	})
 
 	const commands = {

@@ -71,7 +71,7 @@ export type BrowserAction =
 	| { _tag: "Group"; joining: ReadonlyArray<TabId>; members: ReadonlyArray<TabId> }
 	/** `next`, when given, is what shows in place of a closing active tab that is not in a split. */
 	| { _tag: "Close"; id: TabId; keep: boolean; closed?: ClosedTab; next?: TabId | null }
-	| { _tag: "Reopen"; id: TabId }
+	| { _tag: "Reopen"; id: TabId; closed?: ClosedTab }
 	| { _tag: "ForgetClosed" }
 	| { _tag: "Restore"; state: Omit<SidebarState, "order"> }
 
@@ -417,10 +417,9 @@ export const reduce = (state: SidebarState, action: BrowserAction): SidebarState
 			if (state.activeTabId === id)
 				next.activeTabId = neighbourIn(split, id) ?? (shown === undefined ? after.activeTabId : shown)
 		}),
-		Match.tag("Reopen", ({ id }) => {
-			const closed = state.closed.at(-1)
+		Match.tag("Reopen", ({ id, closed = state.closed.at(-1) }) => {
 			if (!closed || zoneOf(state, id) === undefined) return
-			next.closed = state.closed.slice(0, -1)
+			next.closed = state.closed.filter((each) => each !== closed)
 			next.pinnedTree = removeNode(state.pinnedTree, id).tree
 			next.order = moveTab(state.order, id, closed.zone, closed.index, withZone)
 			settlePinned(next)

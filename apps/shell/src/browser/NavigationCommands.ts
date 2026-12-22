@@ -66,6 +66,7 @@ export class NavigationCommands extends Context.Service<NavigationCommands>()(
 				openTab,
 				addSleepingTab,
 				reopenClosedTab,
+				sidebarUndo,
 				moveAcross,
 				move,
 				moveWithin,
@@ -132,6 +133,7 @@ export class NavigationCommands extends Context.Service<NavigationCommands>()(
 				openTab,
 				closeAsking,
 				archive: sleepAndArchive.archive,
+				closingFromSidebar: sidebarUndo.expect,
 				splitWithTab: (id, side) => splitView.withTab(id, side),
 				separateSplit: (owner, id) => splitView.separate(owner, id),
 				swapPanes: (a, b) => splitView.swap(a, b),
@@ -252,12 +254,11 @@ export class NavigationCommands extends Context.Service<NavigationCommands>()(
 				ToggleFavorite: () => toggleActiveZone("Favorite"),
 				ClearToday: (_, reopenable) => {
 					const cur = current()
-					sleepAndArchive.archive(
-						cur,
-						clearedToday(cur.order, cur.splits, cur.activeTabId).map((placed) => placed.id),
-						"Cleared",
-						reopenable,
+					const ids = clearedToday(cur.order, cur.splits, cur.activeTabId).map(
+						(placed) => placed.id,
 					)
+					sidebarUndo.expect(ids)
+					sleepAndArchive.archive(cur, ids, "Cleared", reopenable)
 				},
 				PictureInPicture: (tab) => {
 					if (!engine.capabilities.pictureInPicture) return
@@ -287,7 +288,10 @@ export class NavigationCommands extends Context.Service<NavigationCommands>()(
 				SelectTab: ({ id, pressed }) => selectTab(id, pressed === true),
 				MoveSharedFavorite: ({ id, index, picks }) => moveSharedFavorite(id, index, picks),
 				OpenSharedFavorite: ({ id }) => openSharedFavorite(id),
-				CloseTab: ({ id }) => closeAsking(id, true),
+				CloseTab: ({ id }) => {
+					sidebarUndo.expect([id])
+					closeAsking(id, true)
+				},
 				GoToPinnedPage: ({ id }) => goToPinnedPage(id),
 				ReloadTab: ({ id }) => {
 					const open = tabs.get(id)
@@ -314,7 +318,10 @@ export class NavigationCommands extends Context.Service<NavigationCommands>()(
 				ShowNavigationMenu: ({ x, y }) => tabMenus.navigation(x, y),
 				OpenFolderPreview: ({ id, anchor }) => openFolderPreview(id, anchor),
 				ToggleGroupCollapsed: ({ id }) => groups.toggleCollapsed(id),
-				CloseGroup: ({ id }) => groups.closeGroup(id, true),
+				CloseGroup: ({ id }) => {
+					sidebarUndo.expect(groups.all().find((group) => group.id === id)?.tabs ?? [])
+					groups.closeGroup(id, true)
+				},
 				...sleepAndArchive.commands,
 				BeganTabDrag: ({ id }) => beginTabDrag(id),
 				EndedTabDrag: () => {

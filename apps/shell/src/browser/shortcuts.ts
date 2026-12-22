@@ -59,6 +59,9 @@ export interface ShortcutsOptions {
 	readonly selectProfileAt: (index: number) => void
 	/** ⌃⇧1 to ⌃⇧4: the split's pane at that place. */
 	readonly focusPaneAt: (index: number) => void
+	/** Whether ⌘Z brings back the tabs just closed from the sidebar. */
+	readonly undoCloseArmed: () => boolean
+	readonly undoClose: () => void
 	/** Whether a split is on screen. */
 	readonly splitShown: () => boolean
 	/** ⌃⌥⌘N: the page on screen in a Little Arc. */
@@ -86,6 +89,8 @@ export const makeShortcuts = (options: ShortcutsOptions) => {
 	 * formats, an editor's Go Forward).
 	 */
 	let splitKeysBound = false
+	/** ⌘Z is Bark's only after a close in the sidebar (`sidebar-undo.ts`): otherwise it is Edit ▸ Undo's. */
+	let undoCloseBound = false
 	/** The keys of the shortcut running now, while it runs: the tab switcher stays only while ⌃ is held. */
 	let pressing: string | null = null
 	/** What Use Both remembers between presses (`use-both.ts`). */
@@ -153,6 +158,8 @@ export const makeShortcuts = (options: ShortcutsOptions) => {
 				for (let n = 1; n <= MAX_SPLIT_TABS; n++)
 					bind("⌃⇧" + n, "PreferBark", () => options.focusPaneAt(n - 1))
 			bind("⌃⌥⌘N", "PreferBark", options.openInLittleArc)
+			// The page's first, so what was typed there is undone before a tab comes back.
+			if (undoCloseBound) bind("⌘Z", "PreferWebsites", options.undoClose)
 		}
 		for (const { id, keys: key, priority } of boundShortcuts(bindings.get())) {
 			if (!actionSupported(id, { unsupported: options.unsupported })) continue
@@ -205,11 +212,16 @@ export const makeShortcuts = (options: ShortcutsOptions) => {
 		change(withShortcut(bindings.get(), id, keys === "⌫" ? null : keys))
 	}
 
-	/** The main window takes the split's keys as a split comes on screen, and gives them back as it goes. */
-	const bindSplitKeys = () => {
-		const bound = options.splitShown()
-		if (bound === splitKeysBound) return
-		splitKeysBound = bound
+	/**
+	 * The main window takes the keys that only sometimes are Bark's (a split's, the sidebar's ⌘Z) as they
+	 * become so, and gives them back after.
+	 */
+	const bindContextKeys = () => {
+		const split = options.splitShown()
+		const undo = options.undoCloseArmed()
+		if (split === splitKeysBound && undo === undoCloseBound) return
+		splitKeysBound = split
+		undoCloseBound = undo
 		mainKeys()
 	}
 
@@ -245,7 +257,7 @@ export const makeShortcuts = (options: ShortcutsOptions) => {
 		refresh,
 		stopRecording,
 		recorded,
-		bindSplitKeys,
+		bindContextKeys,
 		commands,
 	}
 }

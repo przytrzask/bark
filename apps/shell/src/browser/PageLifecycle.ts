@@ -645,6 +645,7 @@ export class PageLifecycle extends Context.Service<PageLifecycle>()("bark/browse
 			close,
 			stayed: (id) => {
 				cancelBack(id)
+				tabStore.sidebarUndo.forget(id)
 				engineAsks.stayed(id)
 			},
 		})
@@ -932,6 +933,8 @@ export class PageLifecycle extends Context.Service<PageLifecycle>()("bark/browse
 					MouseDown: ({ keys }) =>
 						Effect.sync(() => {
 							hooks.pressed(contents, keys)
+							tabStore.sidebarUndo.leave()
+							publish()
 							hooks.linkRoutingStopWatching(open)
 							if (agent.isDriven(open.id)) return
 							hooks.dismissExtensionPopup()
